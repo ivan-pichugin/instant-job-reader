@@ -2,7 +2,7 @@
 chrome.action.onClicked.addListener(async (tab) => {
   const onJobs = tab && tab.url && /^https:\/\/www\.linkedin\.com\/jobs(\/|$|\?)/.test(tab.url);
   if (onJobs) {
-    try { await chrome.tabs.sendMessage(tab.id, { type: 'jobscan-toggle' }); return; } catch { /* page opened before install: reload it */ }
+    try { await chrome.tabs.sendMessage(tab.id, { type: 'ijr-toggle' }); return; } catch { /* page opened before install: reload it */ }
     chrome.tabs.reload(tab.id);
     return;
   }

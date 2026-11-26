@@ -1,13 +1,13 @@
 /* Instant Job Reader — reads LinkedIn job posts instantly. Not affiliated with LinkedIn. MIT licence. */
 (() => {
 'use strict';
-if (window.__jobscanLoaded) return;
-window.__jobscanLoaded = true;
+if (window.__ijrLoaded) return;
+window.__ijrLoaded = true;
 
 const PANEL_CSS = `
 :host{all:initial}
 *{box-sizing:border-box}
-.js-root{
+.ijr-root{
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --serif:Charter,"Iowan Old Style","Georgia",Cambria,"Times New Roman",serif;
   --bg:#fff;--soft:#f3f4f6;--ink:#17191d;--ink-2:#474c55;--muted:#6b7079;--line:#e3e5e9;--line-2:#cdd1d7;
@@ -15,7 +15,7 @@ const PANEL_CSS = `
   --mark:#fff0a8;--exp-bg:#f0ebfa;--exp-ink:#5a2fa0;--pay-bg:#e5f4eb;--pay-ink:#12703b;
   --desc-size:15px;--ui-size:14px;
   font:var(--ui-size)/1.45 var(--sans);color:var(--ink);color-scheme:light}
-.js-root[data-theme="dark"]{
+.ijr-root[data-theme="dark"]{
   --bg:#1b1d21;--soft:#25282d;--ink:#e9eaec;--ink-2:#b9bdc5;--muted:#8d929b;--line:#2e3136;--line-2:#3d4047;
   --accent:#78b4f5;--accent-tint:#1d2a3c;--good:#63d293;--good-tint:#163023;--bad:#ff8b80;--bad-tint:#3b1b18;
   --mark:rgba(255,208,40,.3);--exp-bg:#2a2340;--exp-ink:#cdb8ff;--pay-bg:#173024;--pay-ink:#8fe0b0;color-scheme:dark}
@@ -59,7 +59,7 @@ button,textarea{font:inherit;color:inherit}
 
 .detail{flex:1;overflow-y:auto;border-radius:0 0 8px 8px}
 .page{padding:12px 18px 28px}
-.js-root[data-density="comfortable"] .page{padding:18px 26px 40px}
+.ijr-root[data-density="comfortable"] .page{padding:18px 26px 40px}
 
 .jhead2{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .logo{width:32px;height:32px;border-radius:6px;background:var(--soft);color:var(--ink-2);display:grid;place-items:center;font-weight:600;font-size:12px;overflow:hidden;margin-top:1px}
@@ -67,7 +67,7 @@ button,textarea{font:inherit;color:inherit}
 .row1{display:flex;align-items:flex-start;gap:12px}
 .panel.narrow .row1{flex-direction:column;gap:6px}
 .jhead2 h1{flex:1;min-width:0;margin:0;font-size:16.5px;line-height:1.3;font-weight:650}
-.js-root[data-density="comfortable"] .jhead2 h1{font-size:19px}
+.ijr-root[data-density="comfortable"] .jhead2 h1{font-size:19px}
 .acts{display:flex;gap:6px;flex:none}
 .meta{display:flex;flex-wrap:wrap;margin-top:2px;font-size:12.5px;color:var(--muted)}
 .meta>*+*::before{content:"·";margin:0 6px;color:var(--line-2)}
@@ -86,7 +86,7 @@ b.bad{font-weight:650;color:var(--bad)}
 
 .btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:5px;font:600 12.5px var(--sans);white-space:nowrap;text-decoration:none}
 .btn.soft{background:var(--accent);color:#fff}
-.js-root[data-theme="dark"] .btn.soft{color:#0f1722}
+.ijr-root[data-theme="dark"] .btn.soft{color:#0f1722}
 .btn.quiet,.btn.ghost{border:1px solid var(--line-2);color:var(--ink-2)}
 .btn.quiet:hover,.btn.ghost:hover{background:var(--soft);color:var(--ink)}
 .btn.primary{background:var(--ink);color:var(--bg)}
@@ -96,7 +96,7 @@ b.bad{font-weight:650;color:var(--bad)}
 .icon-quiet svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 .desc{margin-top:12px;font-family:var(--sans);font-size:var(--desc-size);line-height:1.5;overflow-wrap:anywhere}
-.js-root[data-font="serif"] .desc{font-family:var(--serif);line-height:1.55}
+.ijr-root[data-font="serif"] .desc{font-family:var(--serif);line-height:1.55}
 .desc p{margin:0 0 .6em}
 .desc ul,.desc ol{margin:.15em 0 .7em;padding-left:1.2em}
 .desc li{margin:.12em 0}
@@ -270,6 +270,13 @@ function voyagerToLines(desc) {
     else if (name.includes('list')) { ins.push([s, 1, '\n'], [e, 0, '\n']); }
   }
   if (!ins.length) return text;
+  // LinkedIn counts offsets in characters (an emoji is one), JavaScript strings in UTF-16 units (an emoji is two).
+  // Without this mapping every emoji shifted the line breaks one letter left and could cut an emoji in half.
+  if (/[\uD800-\uDBFF]/.test(text)) {
+    const at = [0];
+    for (const ch of text) at.push(at[at.length - 1] + ch.length);
+    for (const x of ins) x[0] = at[Math.min(x[0], at.length - 1)];
+  }
   ins.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   let out = '';
   let last = 0;
@@ -285,7 +292,7 @@ const HEADINGS = [
   'about (?:the |this )?(?:role|job|position|team|company|us|you)', 'about', 'the role', 'your role', 'role overview', 'overview', 'summary', 'job description', 'description',
   '(?:key |main |your )?responsibilities', 'duties', 'what you(?:\'| wi)ll do', 'what you will be doing', 'what you(?:\'| a)re going to do', 'day to day', 'your (?:tasks|mission|impact)', 'tasks',
   '(?:minimum |basic |preferred |required |key )?(?:qualifications|requirements|skills)', 'what we(?:\'| a)re looking for', 'who you are', 'what you bring', 'what you(?:\'| wi)ll need', 'you have', 'you are', 'must[- ]haves?', 'required', 'experience',
-  'nice[- ]to[- ]haves?', 'bonus(?: points)?', 'preferred', 'pluses', 'it(?:\'s| is| would be) a plus',
+  'nice[- ]to[- ]haves?', 'desirable', 'other requirements', 'interview process', 'equal opportunity statement', 'bonus(?: points)?', 'preferred', 'pluses', 'it(?:\'s| is| would be) a plus',
   'what we offer', 'we offer', 'benefits', 'perks(?: (?:and|&) benefits)?', 'why join us', 'why (?:us|work with us)', 'compensation', 'salary', 'what(?:\'s| is) in it for you',
   'tech(?:nology)? stack', 'our stack', 'stack', 'tools', 'how to apply', 'hiring process', 'interview process', 'location', 'equal opportunity.*',
   'требования', 'обязанности', 'задачи', 'условия', 'мы предлагаем', 'что мы предлагаем', 'будет плюсом', 'будет преимуществом', 'о компании', 'о проекте', 'о нас', 'чем предстоит заниматься', 'что нужно делать', 'ожидаем', 'наш стек', 'стек',
@@ -298,6 +305,8 @@ function unglueHeading(line) {
   if (!/^\p{Lu}/u.test(line)) return line;
   const m = line.match(HEAD_START);
   if (!m) return line;
+  // "Compensation Range: …" is a sentence, not a heading glued to text: a space with no colon means not glued
+  if (/\s$/.test(m[0]) && !/[:：]/.test(m[0])) return line;
   const next = line.charAt(m[0].length);
   return next && /[\p{Lu}\d]/u.test(next) ? `${m[0]}\n${line.slice(m[0].length)}` : line;
 }
@@ -311,6 +320,8 @@ function splitBlob(t) {
   const dashes = (t.match(/[.!?;:]\s+[-–—]\s+\S/g) || []).length;
   if (dashes >= 2) t = t.replace(/([.!?;:])\s+[-–—]\s+/g, '$1\n• ');
   t = t.replace(HEAD_INLINE, (m, pre, head) => `${pre.trim() ? pre.trimEnd() : pre}\n\n${head.trim()}\n`);
+  // Postings often mark sections with an emoji: "…production. 💡 What you will do • Design…"
+  t = t.replace(/(\S)[ \t]+((?:\p{Extended_Pictographic}\uFE0F?)+[ \t]*(?=\p{Lu}))/gu, '$1\n$2');
   return t;
 }
 
@@ -327,12 +338,16 @@ function lineHtml(line) {
 }
 const plain = (s) => s.replace(/[\uE000\uE001]/g, '');
 
+const LEAD_EMOJI = /^(?:\p{Extended_Pictographic}\uFE0F?[ \t]*)+/u;
 function isHeading(line) {
-  const p = plain(line).trim();
+  const p0 = plain(line).trim();
+  const emoji = LEAD_EMOJI.test(p0);
+  const p = p0.replace(LEAD_EMOJI, '');
   if (!p || p.length > 80 || /[.,;!?]$/.test(p) && !/[:：]$/.test(p)) return false;
   const words = p.split(/\s+/).length;
   if (words > 9) return false;
   if (HEAD_LINE.test(p)) return true;
+  if (emoji && words <= 8 && /\p{L}{2}/u.test(p)) return true;
   const t = line.trim();
   if (t.startsWith(B0) && t.endsWith(B1) && !t.slice(1, -1).includes(B0)) return true; // the whole line is bold
   if (/[:：]$/.test(p) && words <= 7) return true;
@@ -356,8 +371,22 @@ function formatText(raw) {
     if (!p) { blocks.push({ k: 'gap' }); continue; }
     if (BULLET.test(p)) { blocks.push({ k: 'li', s: r.replace(BULLET, '') }); continue; }
     if (NUMBERED.test(p) && p.length < 300) { blocks.push({ k: 'oli', s: r.replace(NUMBERED, '') }); continue; }
-    if (isHeading(r)) { blocks.push({ k: 'h', s: r }); continue; }
+    if (isHeading(r)) { blocks.push({ k: 'h', s: r, emoji: LEAD_EMOJI.test(p) }); continue; }
     blocks.push({ k: 'p', s: r });
+  }
+
+  // "🎁 Perks / ✅ Free coffee / ✅ 4-day week": the lines that share one emoji are a list, "🎁 Perks" stays a heading
+  const lead = (b) => (plain(b.s).trim().match(LEAD_EMOJI) || [''])[0].trim();
+  for (let i = 0; i < blocks.length; i++) {
+    if (!(blocks[i].k === 'h' && blocks[i].emoji)) continue;
+    let j = i;
+    while (blocks[j] && blocks[j].k === 'h' && blocks[j].emoji) j++;
+    if (j - i >= 2) {
+      const count = {};
+      for (let k = i; k < j; k++) count[lead(blocks[k])] = (count[lead(blocks[k])] || 0) + 1;
+      for (let k = i; k < j; k++) if (count[lead(blocks[k])] >= 2) blocks[k].k = 'li';
+    }
+    i = j - 1;
   }
 
   // Several short lines in a row without bullets (a common way to write requirements) are a list too.
@@ -401,15 +430,33 @@ function linesToText(lines) {
 
 /* ============================================================ analysis */
 const NUM = '\\d{1,3}(?:[ ,.\\u00a0]\\d{3})*(?:[.,]\\d+)?(?:\\s?[kK])?';
-const MONEY_SRC = `(?:[$€£]\\s?${NUM}(?:\\s?(?:-|–|to)\\s?[$€£]?\\s?${NUM})?(?:\\s?(?:/|per)\\s?(?:yr|year|hr|hour|month|mo))?)|(?:(?<![\\d.,])${NUM}(?:\\s?(?:-|–)\\s?${NUM})?\\s?(?:USD|EUR|GBP|PLN|CHF|CAD|AUD|SEK|NOK|DKK|zł)(?![\\p{L}]))`;
+// Currency codes written before the number too: "Kč 966,000 - Kč 1,727,000", "GBP1,200", "CZK 950,000 – 1,700,000"
+const CUR_CODE = '(?:USD|EUR|GBP|PLN|CHF|CAD|AUD|SEK|NOK|DKK|CZK|HUF|zł|Kč|Ft)';
+const NOT_MILLIONS = '(?![\\d.,]*\\s?(?:m|mn|bn|million|billion)\\b)'; // "£60m" returned to customers is not a salary
+const MONEY_SRC = `(?:[$€£]\\s?${NUM}${NOT_MILLIONS}(?:\\s?(?:-|–|to)\\s?[$€£]?\\s?${NUM})?(?:\\s?(?:/|per)\\s?(?:yr|year|hr|hour|month|mo))?)|(?:(?<![\\p{L}])${CUR_CODE}\\s?${NUM}${NOT_MILLIONS}(?:\\s?(?:-|–|to)\\s?(?:${CUR_CODE}\\s?)?${NUM})?)|(?:(?<![\\d.,])${NUM}(?:\\s?(?:-|–)\\s?${NUM})?\\s?${CUR_CODE}(?![\\p{L}]))`;
+// The salary in a posting is usually a range near words like "salary" or "pay range"; amounts followed by
+// "m"/"million" (funding, money returned to customers) are not salaries.
+const PAY_WORDS = /salary|compensation|pay range|base pay|per (?:year|annum|month|hour)|\/(?:yr|year|hr|hour)|gross|ote|зарплат|оклад/i;
+function bestMoney(desc) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const mk of desc.querySelectorAll('mark[data-key="money"]')) {
+    const after = (mk.nextSibling?.textContent || '').slice(0, 12);
+    if (/^\s?(?:m|mn|bn|b|million|billion|млн|млрд)\b/i.test(after)) continue;
+    const ctx = (mk.parentElement?.textContent || '').slice(0, 400);
+    const score = (/[-–]|\bto\b/.test(mk.textContent) ? 2 : 0) + (PAY_WORDS.test(ctx) ? 3 : 0) + (/\d{2,}/.test(mk.textContent) ? 1 : 0);
+    if (score > bestScore) { best = mk; bestScore = score; }
+  }
+  return best;
+}
 const EXP_SRC = '(?<![\\d.])\\d{1,2}\\s*\\+?\\s*(?:(?:-|–|to)\\s*\\d{1,2}\\s*\\+?\\s*)?(?:years?|yrs?)(?![\\p{L}])';
 const FLAG_RULES = [
-  { key: 'visa-no', cls: 'bad', label: 'No visa sponsorship', src: "(?:no|not|unable to|cannot|can't|won't|will not|do not|does not|don't)\\s+(?:\\w+\\s+){0,3}?sponsor(?:ship)?" },
+  { key: 'visa-no', cls: 'bad', label: 'No visa sponsorship', src: "(?:no|not|unable to|cannot|can't|won't|will not|do not|does not|don't|without)\\s+(?:\\w+\\s+){0,5}?sponsor(?:ship)?" },
   { key: 'visa-yes', cls: 'good', label: 'Visa sponsorship', src: 'visa sponsorship|sponsorship (?:is )?available|we (?:can |will )?sponsor' },
   { key: 'reloc-no', cls: 'bad', label: 'No relocation', src: "(?:no|not|don't|do not) (?:offer |provide )?relocation" },
   { key: 'reloc', cls: 'good', label: 'Relocation support', src: 'relocation (?:package|support|assistance|bonus)|help (?:you )?relocate' },
   { key: 'clearance', cls: 'bad', label: 'Security clearance', src: '(?:security|active|secret|TS/SCI) clearance' },
-  { key: 'citizen', cls: 'bad', label: 'Citizenship required', src: '(?:U\\.?S\\.? )?citizenship (?:is )?required|must be a (?:U\\.?S\\.? )?citizen|citizens only' },
+  { key: 'citizen', cls: 'bad', label: 'Citizenship required', src: "(?:requires?|must (?:have|hold))\\s+(?:\\w+\\s+){0,2}?citizenship|(?:U\\.?S\\.? )?citizenship (?:is )?(?:required|mandatory)|must be an? (?:[\\w.]+\\s+){0,2}?citizen\\b|citizens only" },
 ];
 const WORKPLACE = [
   ['Remote', /\bremote\b/i],
@@ -572,7 +619,7 @@ function summarize(desc, job, d) {
   s.mode = WORKPLACE.filter(([, re]) => re.test(strong)).map(([n]) => n).join(', ');
 
   // Salary
-  const moneyMark = desc.querySelector('mark[data-key="money"]');
+  const moneyMark = bestMoney(desc);
   if (d.salary || job.salary) s.salary = { value: d.salary || job.salary };
   else if (moneyMark) s.salary = { value: clean(moneyMark.textContent) };
 
@@ -595,12 +642,14 @@ function summarize(desc, job, d) {
 
 
 /* ============================================================ state */
-const DEFAULT_WORDS = { good: [], bad: ['security clearance', 'citizenship'] };
+// No default words: the built-in flags already catch clearance and citizenship *requirements*,
+// while the bare word "citizenship" also matched every equal-opportunity statement.
+const DEFAULT_WORDS = { good: [], bad: [] };
+const OLD_DEFAULT_BAD = ['security clearance', 'citizenship'];
 const TTL = 24 * 3600 * 1000;
-const OLD_CACHE_KEY = 'jobscan_cache_v2'; // one big object with every description; replaced by one key per job
-const INDEX_KEY = 'jobscan_index_v3'; // job id -> time it was saved
-const jobKey = (id) => `jobscan_job_v3:${id}`;
-const PREFS_KEY = 'jobscan_prefs_v2';
+const INDEX_KEY = 'ijr_index_v1'; // job id -> time it was saved
+const jobKey = (id) => `ijr_job_v1:${id}`;
+const PREFS_KEY = 'ijr_prefs_v1';
 const MAX_STORED = 300;
 const MAX_IN_MEMORY = 400;
 const CONCURRENCY = 3;
@@ -764,7 +813,7 @@ async function fetchVoyager(id) {
     companyUrl: '',
     location: [d.formattedLocation, d.workRemoteAllowed ? '(Remote)' : ''].filter(Boolean).join(' '),
     posted: d.listedAt ? ageText(d.listedAt) : '',
-    applicants: typeof d.applies === 'number' ? `${d.applies} applicants` : '',
+    applicants: d.applies > 0 ? `${d.applies} applicants` : '',
     salary: '',
     criteria,
     applyUrl: '',
@@ -979,7 +1028,7 @@ function findRepeatedList() {
   let bestN = 2;
   const pool = document.querySelectorAll('ul, ol, div, section');
   for (const el of pool) {
-    if (el.childElementCount < 3 || el.id === "jobscan-host") continue;
+    if (el.childElementCount < 3 || el.id === "ijr-host") continue;
     const r = el.getBoundingClientRect();
     if (r.width < 220 || r.left > vw * 0.45 || r.right > vw * 0.8) continue;
     const counts = new Map();
@@ -1076,7 +1125,8 @@ function dropStale(order) {
 // What your LinkedIn account shows on the card: Easy Apply, Applied, Viewed, Saved…
 const STATUS_RULES = [
   { re: /^(easy apply|простая подача заявки|быстрая подача|einfach bewerben|candidature simplifiée)$/i, label: 'Easy Apply', cls: 'easy' },
-  { re: /^(applied|отклик отправлен|подана заявка|вы откликнулись|beworben|candidature envoyée)\b/i, label: null, cls: 'applied' },
+  // "Applied", "Applied 3 days ago", "Applied on 12 May" — but not a job title such as "Applied AI Engineer"
+  { re: /^(applied|отклик отправлен|подана заявка|вы откликнулись|beworben|candidature envoyée)(?:$|\s*[·•(]|\s+(?:\d|on\b|vor\b|il y a\b))/i, label: null, cls: 'applied' },
   { re: /^(viewed|просмотрено|angesehen|vue)$/i, label: 'Viewed', cls: '' },
   { re: /^(saved|сохранено|gespeichert|enregistrée)$/i, label: 'Saved', cls: '' },
   { re: /^(promoted|продвигается|реклама|gesponsert|promue)/i, label: 'Promoted', cls: '' },
@@ -1126,7 +1176,7 @@ function applyMarker(id) {
   const el = state.cards.get(id);
   if (!el) return;
   const v = verdict(id);
-  if (el.getAttribute('data-jobscan') !== v) el.setAttribute('data-jobscan', v);
+  if (el.getAttribute('data-ijr') !== v) el.setAttribute('data-ijr', v);
 }
 
 
@@ -1148,11 +1198,11 @@ const observer = new MutationObserver((records) => {
 
 /* ============================================================ panel */
 const GLOBAL_CSS = `
-  [data-jobscan]{position:relative}
-  [data-jobscan="good"]::before,[data-jobscan="bad"]::before,[data-jobscan="err"]::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;z-index:5;pointer-events:none}
-  [data-jobscan="good"]::before{background:#1c7f49}
-  [data-jobscan="bad"]::before{background:#c2352b}
-  [data-jobscan="err"]::before{background:repeating-linear-gradient(#c2352b 0 3px,transparent 3px 6px)}
+  [data-ijr]{position:relative}
+  [data-ijr="good"]::before,[data-ijr="bad"]::before,[data-ijr="err"]::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;z-index:5;pointer-events:none}
+  [data-ijr="good"]::before{background:#1c7f49}
+  [data-ijr="bad"]::before{background:#c2352b}
+  [data-ijr="err"]::before{background:repeating-linear-gradient(#c2352b 0 3px,transparent 3px 6px)}
 
 `;
 
@@ -1161,7 +1211,7 @@ const ICON = {
 };
 
 const PANEL_HTML = `
-  <div class="js-root">
+  <div class="ijr-root">
     <section class="panel" aria-label="Job Reader">
       <div class="h h-n" data-h="n"></div><div class="h h-s" data-h="s"></div><div class="h h-e" data-h="e"></div><div class="h h-w" data-h="w"></div>
       <div class="h h-ne" data-h="ne"></div><div class="h h-nw" data-h="nw"></div><div class="h h-se" data-h="se"></div><div class="h h-sw" data-h="sw"></div>
@@ -1192,10 +1242,10 @@ const PANEL_HTML = `
       <form method="dialog" class="words-form">
         <h2>Keywords</h2>
         <p class="hint">Jobs that mention these words get a mark in the LinkedIn list, and the words are highlighted in the text. Separate words with commas.</p>
-        <label for="js-good">Highlight <span class="swatch good"></span></label>
-        <textarea id="js-good" rows="3" placeholder="react, typescript, relocation"></textarea>
-        <label for="js-bad">Flag <span class="swatch bad"></span></label>
-        <textarea id="js-bad" rows="3" placeholder="security clearance, citizenship, 10+ years"></textarea>
+        <label for="ijr-good">Highlight <span class="swatch good"></span></label>
+        <textarea id="ijr-good" rows="3" placeholder="react, typescript, relocation"></textarea>
+        <label for="ijr-bad">Flag <span class="swatch bad"></span></label>
+        <textarea id="ijr-bad" rows="3" placeholder="on-site only, 10+ years, unpaid"></textarea>
         <div class="dialog-actions">
           <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
           <button class="btn primary" value="save">Save keywords</button>
@@ -1206,14 +1256,14 @@ const PANEL_HTML = `
 
 function injectDocumentStyles() {
   const st = document.createElement('style');
-  st.id = 'jobscan-global';
+  st.id = 'ijr-global';
   st.textContent = GLOBAL_CSS; // system fonts only: nothing to download
   (document.head || document.documentElement).appendChild(st);
 }
 
 function buildPanel() {
   const host = document.createElement('div');
-  host.id = 'jobscan-host';
+  host.id = 'ijr-host';
   host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:999;';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${PANEL_CSS}</style>${PANEL_HTML}`;
@@ -1221,7 +1271,7 @@ function buildPanel() {
   return {
     host,
     root,
-    base: $('.js-root', root),
+    base: $('.ijr-root', root),
     panel: $('.panel', root),
     detail: $('.detail', root),
     stats: $('.stats', root),
@@ -1656,8 +1706,8 @@ function toggleTheme() {
 }
 
 function openWords() {
-  $('#js-good', ui.root).value = state.words.good.join(', ');
-  $('#js-bad', ui.root).value = state.words.bad.join(', ');
+  $('#ijr-good', ui.root).value = state.words.good.join(', ');
+  $('#ijr-bad', ui.root).value = state.words.bad.join(', ');
   ui.dialog.showModal();
 }
 
@@ -1697,7 +1747,7 @@ function wireUi() {
   ui.dialog.addEventListener('close', () => {
     if (ui.dialog.returnValue !== 'save') return;
     const parse = (v) => [...new Set(v.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
-    state.words = { good: parse($('#js-good', ui.root).value), bad: parse($('#js-bad', ui.root).value) };
+    state.words = { good: parse($('#ijr-good', ui.root).value), bad: parse($('#ijr-bad', ui.root).value) };
     savePrefs();
     state.order.forEach(applyMarker);
     render();
@@ -1833,7 +1883,7 @@ function checkRoute() {
 
 if (hasChrome && chrome.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'jobscan-toggle' && state.active) { if (state.peek) setPeek(false); else setVisible(!state.visible); }
+    if (msg?.type === 'ijr-toggle' && state.active) { if (state.peek) setPeek(false); else setVisible(!state.visible); }
   });
 }
 
@@ -1843,6 +1893,8 @@ async function init() {
   const got = await storage.get([INDEX_KEY, PREFS_KEY]);
   const prefs = got[PREFS_KEY] || {};
   if (prefs.words) state.words = prefs.words;
+  // People who never changed the old defaults get the new ones (no false "citizenship" flags).
+  if (prefs.words && !prefs.words.good?.length && JSON.stringify(prefs.words.bad) === JSON.stringify(OLD_DEFAULT_BAD)) state.words = { ...DEFAULT_WORDS };
   if (prefs.theme) state.theme = prefs.theme;
   if (prefs.size) state.size = prefs.size === 'S' ? 'S' : 'M';
   if (prefs.font) state.font = prefs.font;
@@ -1850,7 +1902,6 @@ async function init() {
   if (prefs.rect && prefs.rect.width > 0) state.rect = prefs.rect;
   if (typeof prefs.visible === 'boolean') state.visible = prefs.visible;
   index = got[INDEX_KEY] || {};
-  storage.remove(OLD_CACHE_KEY); // the old single-object cache, if an earlier version left one
   state.startedAt = Date.now();
   ui = buildPanel();
   applyDisplay();

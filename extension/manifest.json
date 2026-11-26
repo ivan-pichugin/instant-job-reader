@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Instant Job Reader",
   "short_name": "Job Reader",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "Read LinkedIn job posts instantly: every job in your list preloaded, a clean card with a short summary, keyword flags and J/K navigation. Not affiliated with LinkedIn.",
   "icons": {
     "16": "icons/icon16.png",

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job board demo — Instant Job Reader</title>
+<meta name="robots" content="noindex">
+<style>
+/* A made-up job board that behaves like a busy job site: a list on the left, a slow, crowded job pane on the right.
+   The class names are the ones the extension looks for, so the real extension code runs on top of it. */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#f4f2ee;color:#1d2226;font:14px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+a{color:inherit}
+svg{display:block}
+
+/* top bar */
+#global-nav{position:fixed;inset:0 0 auto;height:52px;background:#fff;border-bottom:1px solid #e0dfdc;z-index:5}
+.nav{max-width:1128px;height:100%;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:10px}
+.mark{width:34px;height:34px;border-radius:6px;background:#2b2f36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;letter-spacing:-.5px}
+.search{display:flex;align-items:center;gap:8px;width:330px;height:34px;border-radius:17px;background:#edf3f8;padding:0 14px;color:#38434f}
+.search svg{width:16px;height:16px;flex:none}
+.icons{display:flex;margin-left:auto;gap:2px}
+.ic{width:78px;display:grid;justify-items:center;gap:1px;color:#666;font-size:12px;padding-top:4px;height:52px;position:relative;cursor:default}
+.ic svg{width:24px;height:24px}
+.ic.on{color:#1d2226;box-shadow:inset 0 -2px #1d2226}
+.ic i{position:absolute;top:4px;left:44px;background:#cb112d;color:#fff;font:600 11px/16px sans-serif;border-radius:8px;min-width:16px;text-align:center;font-style:normal}
+.me{width:24px;height:24px;border-radius:50%;background:#c9cdd2;display:grid;place-items:center;font-size:10px;font-weight:700;color:#555}
+
+/* filters */
+.filters{position:fixed;top:52px;inset-inline:0;height:56px;background:#fff;border-bottom:1px solid #e0dfdc;z-index:4}
+.filters .in{max-width:1128px;margin:0 auto;padding:11px 16px;display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.chip{border:1px solid #8c8c8c;border-radius:16px;padding:5px 13px;font-weight:600;color:#404040;background:#fff}
+.chip.on{background:#01754f;border-color:#01754f;color:#fff}
+
+/* page */
+main{position:fixed;top:108px;bottom:0;inset-inline:0}
+.cols{max-width:1128px;height:100%;margin:0 auto;padding:12px 16px 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto 1fr}
+.head{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 4px 10px;color:#666}
+.head b{color:#0a66c2;font-weight:600}
+.head .r{margin-left:auto;text-decoration:underline;font-size:13px}
+.listwrap{background:#fff;border:1px solid #e0dfdc;border-radius:8px 0 0 0;overflow:auto;min-height:0}
+.jobs-search-results-list{list-style:none;margin:0;padding:0}
+.job{position:relative;display:grid;grid-template-columns:56px 1fr 26px;gap:10px;padding:12px 12px 12px 14px;border-bottom:1px solid #e8e8e8;cursor:pointer}
+.job:hover{background:#f7f7f7}
+.job.sel{background:#eef3f8;box-shadow:inset 3px 0 #1d2226}
+.logo{width:56px;height:56px;border-radius:6px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px;letter-spacing:-.5px}
+.jt{color:#0a66c2;font-weight:600;font-size:15.5px;line-height:1.3;text-decoration:none;display:block}
+.job:hover .jt{text-decoration:underline}
+.co{font-size:14px;color:#1d2226}
+.lo{color:#666}
+.mt{margin-top:6px;font-size:12.5px;color:#666}
+.mt .g{color:#01754f;font-weight:600}
+.mt span+span::before{content:"·";margin:0 5px;color:#666;font-weight:400}
+.ea{display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:12.5px;color:#666}
+.ea svg{width:14px;height:14px;color:#0a66c2}
+.close{border:0;background:none;color:#666;font-size:17px;line-height:1;cursor:pointer;height:24px}
+.alert{position:sticky;bottom:0;background:#0a66c2;color:#fff;font-weight:600;padding:12px 16px;display:flex;align-items:center}
+.alert i{margin-left:auto;width:40px;height:22px;border-radius:11px;background:#1d2226;position:relative}
+.alert i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+
+/* job pane */
+.jobs-search__job-details{background:#fff;border:1px solid #e0dfdc;border-left:0;border-radius:0 8px 0 0;overflow:auto;min-height:0;position:relative}
+.pane{padding:24px 24px 60px}
+.box{border:1px solid #e0dfdc;border-radius:8px;padding:20px;margin-top:20px}
+.coline{display:flex;align-items:center;gap:10px;font-weight:600}
+.coline .logo{width:32px;height:32px;font-size:12px;border-radius:4px}
+.dots{margin-left:auto;font-size:20px;color:#666;letter-spacing:1px}
+.pane h1{font-size:24px;line-height:1.25;margin:12px 0 6px;font-weight:600}
+.sub{color:#666}
+.sub .g{color:#01754f;font-weight:600}
+.pills{display:flex;gap:8px;margin:14px 0}
+.pills span{border:1px solid #666;border-radius:16px;padding:4px 12px;font-weight:600;color:#404040}
+.btns{display:flex;gap:8px}
+.bp{background:#0a66c2;color:#fff;border:0;border-radius:18px;padding:7px 18px;font-weight:600;font-size:15px}
+.bs{background:#fff;color:#0a66c2;border:1px solid #0a66c2;border-radius:18px;padding:6px 16px;font-weight:600;font-size:15px}
+.match h2,.prem h2,.people h2,.about h2{font-size:20px;margin:0 0 10px;font-weight:600;line-height:1.3}
+.match h2 em{font-style:normal;color:#01754f}
+.match .md{display:inline-flex;gap:6px;align-items:center;border:1px solid #e0dfdc;border-radius:8px;padding:10px 14px;font-weight:600;margin:6px 0 14px}
+.beta{display:flex;color:#666;font-size:13px}
+.beta span{margin-left:auto;letter-spacing:10px}
+.prem p{margin:0 0 8px;color:#666}
+.prem a{color:#0a66c2;font-weight:600;text-decoration:none}
+.people h2{margin-top:28px}
+.alum{display:flex;gap:12px;align-items:center}
+.alum .seal{width:44px;height:44px;border-radius:50%;background:#efe3c8;border:2px solid #c9a75b;flex:none}
+.alum .sa{margin-left:auto;border:1px solid #666;border-radius:16px;padding:4px 14px;font-weight:600}
+.about{margin-top:28px}
+#job-details{position:relative;font-size:14.5px;line-height:1.55}
+#job-details.clip{max-height:210px;overflow:hidden}
+#job-details.clip::after{content:"";position:absolute;inset:auto 0 0;height:60px;background:linear-gradient(transparent,#fff)}
+#job-details p{margin:0 0 12px}
+#job-details ul{margin:0 0 12px;padding-left:20px}
+.more{border:0;background:none;color:#666;font-weight:600;padding:4px 0;cursor:pointer;font-size:14.5px}
+.more:hover{color:#0a66c2;text-decoration:underline}
+.sk{background:linear-gradient(90deg,#eceae6 25%,#f6f5f2 50%,#eceae6 75%);background-size:300% 100%;animation:sh 1.2s linear infinite;border-radius:4px;height:12px;margin:12px 0}
+@keyframes sh{to{background-position:-150% 0}}
+.empty{padding:80px 40px;text-align:center;color:#666}
+
+/* tour highlight */
+.hl{position:fixed;z-index:2147483647;border:3px solid #ff5a4f;border-radius:10px;box-shadow:0 0 0 4px rgba(255,90,79,.25);pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
+.hl.good{border-color:#1f9d55;box-shadow:0 0 0 4px rgba(31,157,85,.25)}
+.hl b{position:absolute;left:-3px;bottom:calc(100% + 6px);background:#ff5a4f;color:#fff;font:700 13px/1 -apple-system,"Segoe UI",Roboto,sans-serif;padding:7px 10px;border-radius:7px;white-space:nowrap}
+.hl.good b{background:#1f9d55}
+.hl.below b{bottom:auto;top:calc(100% + 6px)}
+/* demo-only toast (links that would leave the demo) */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#1d2226;color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.25s;z-index:99;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+</style>
+</head>
+<body>
+<header id="global-nav"><div class="nav">
+  <div class="mark" aria-label="Demo job board">J</div>
+  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>developer posted in the past 24 hours</div>
+  <div class="icons">
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home<i>2</i></div>
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-4 3.5-6 6.5-6s5.7 2 6.5 6M15.5 14.5c3 0 5 1.8 5.5 5.5"/></svg>Network</div>
+    <div class="ic on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4h6a2 2 0 0 1 2 2v1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V6a2 2 0 0 1 2-2Zm0 3h6V6H9z"/></svg>Jobs</div>
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v11H9l-5 4z"/></svg>Messaging</div>
+    <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4"/></svg>Alerts<i>1</i></div>
+    <div class="ic"><span class="me">You</span>Me</div>
+  </div>
+</div></header>
+
+<div class="filters"><div class="in">
+  <span class="chip on">Jobs ▾</span><span class="chip on">Past 24 hours ▾</span><span class="chip">Company ▾</span><span class="chip">Easy Apply</span><span class="chip">Workplace type ▾</span><span class="chip">Experience level ▾</span><span class="chip">Employment type ▾</span><span class="chip">Fintech</span><span class="chip">AI/ML</span>
+</div></div>
+
+<main><div class="cols">
+  <div class="head">99+ results <b>EMEA ▾</b><span class="r">How promoted jobs are ranked</span></div>
+  <div class="listwrap">
+    <ul class="jobs-search-results-list" id="list"></ul>
+    <div class="alert">Get job alerts for this search<i></i></div>
+  </div>
+  <div class="jobs-search__job-details" id="pane"><div class="empty">Pick a job on the left.</div></div>
+</div></main>
+
+<div class="toast" id="toast"></div>
+<div class="hl" id="hl" hidden><b></b></div>
+
+<script src="jobs.js"></script>
+<script>
+{
+// ---------------------------------------------------------------- made-up jobs (jobs.js)
+const C = ['#3d5a80', '#c8553d', '#2a9d8f', '#6d597a', '#e09f3e', '#264653', '#8a5a44', '#1d3557', '#588157', '#9a031e'];
+const JOBS = window.DEMO_JOBS;
+JOBS.forEach((j, i) => { j.color = C[i]; j.ini = j.c.split(/[\s&]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase(); });
+const byId = Object.fromEntries(JOBS.map((j) => [j.id, j]));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- the list
+const EASY = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.3 1 3 9h4l-1.3 6L13 7H8.8z"/></svg>';
+const list = document.getElementById('list');
+list.innerHTML = JOBS.map((j) => `
+  <li class="job" data-occludable-job-id="${j.id}">
+    <div class="logo" style="background:${j.color}">${esc(j.ini)}</div>
+    <div>
+      <a class="jt" href="?currentJobId=${j.id}">${esc(j.t)}</a>
+      <div class="co">${esc(j.c)}</div>
+      <div class="lo">${esc(j.l)}</div>
+      ${j.salary ? `<div class="lo">${esc(j.salary)}</div>` : ''}
+      <div class="mt">${j.viewed ? '<span>Viewed</span>' : `<span>${esc(j.when)}</span>`}${j.early ? '<span class="g">Be an early applicant</span>' : ''}${j.promoted ? '<span>Promoted</span>' : ''}</div>
+      ${j.easy ? `<div class="ea">${EASY}<span>Easy Apply</span></div>` : ''}
+    </div>
+    <button class="close" type="button" aria-label="Dismiss">✕</button>
+  </li>`).join('');
+
+// ---------------------------------------------------------------- the crowded, slow job pane
+const pane = document.getElementById('pane');
+let current = null;
+let timer = null;
+function skeleton() {
+  return '<div class="pane"><div class="sk" style="width:30%;height:28px"></div><div class="sk" style="width:65%;height:22px;margin-top:18px"></div><div class="sk" style="width:45%"></div><div class="sk" style="width:35%;margin-bottom:34px"></div>' +
+    [92, 88, 95, 70, 0, 90, 84, 60].map((w) => (w ? `<div class="sk" style="width:${w}%"></div>` : '<br>')).join('') + '</div>';
+}
+function full(j) {
+  return `<div class="pane">
+    <div class="coline"><div class="logo" style="background:${j.color}">${esc(j.ini)}</div>${esc(j.c)}<span class="dots">•••</span></div>
+    <h1>${esc(j.t)}</h1>
+    <div class="sub">${esc(j.l.split(' (')[0])} · <span class="g">${esc(j.when)}</span> · ${j.n} people clicked apply</div>
+    <div class="sub">Promoted by hirer · Responses managed off this site</div>
+    <div class="pills"><span>✓ ${esc(j.mode)}</span><span>✓ Full-time</span></div>
+    <div class="btns"><button class="bp" type="button" data-out>Apply ↗</button><button class="bs" type="button">Save</button></div>
+    <div class="box match"><h2>Your profile and resume <em>match</em> the required qualifications well</h2>
+      <div class="md">✦ Show match details</div><div class="beta">BETA · Is this information helpful?<span>👍👎</span></div></div>
+    <div class="box prem"><h2>See how you compare to ${j.n} others who clicked apply</h2>
+      <p>Access exclusive applicant insights, see jobs where you have the highest chance of hearing back, and more.</p><a href="#" data-out>Try Premium: 50% off</a></div>
+    <div class="people"><h2>People you can reach out to</h2>
+      <div class="box alum" style="margin-top:0"><div class="seal"></div><div>${j.alumni ? `${j.alumni} school alumni work at ${esc(j.c)}` : `People at ${esc(j.c)} you may know`}</div><span class="sa">Show all</span></div></div>
+    <div class="about"><h2>About the job</h2>
+      <div id="job-details" class="clip"><a href="/jobs/view/${j.id}/" hidden></a>${j.d}</div>
+      <button class="more" type="button" id="more">… more</button></div>
+    <div class="box"><h2 style="font-size:18px;margin:0 0 6px">About the company</h2><p style="margin:0;color:#666">${esc(j.c)} · 201–500 employees · Hiring in 6 countries</p></div>
+  </div>`;
+}
+function show(id) {
+  const j = byId[id];
+  if (!j || id === current) return;
+  current = id;
+  for (const li of list.children) li.classList.toggle('sel', li.dataset.occludableJobId === id);
+  history.replaceState(null, '', `?currentJobId=${id}`);
+  clearTimeout(timer);
+  pane.innerHTML = skeleton();
+  pane.scrollTop = 0;
+  // the slow part: the description arrives after a couple of seconds (it took ~6 s in our recording)
+  timer = setTimeout(() => { if (current === id) pane.innerHTML = full(j); }, 1700 + Math.random() * 1300);
+}
+list.addEventListener('click', (e) => {
+  const li = e.target.closest('.job');
+  if (!li) return;
+  e.preventDefault();
+  if (e.target.closest('.close')) return;
+  show(li.dataset.occludableJobId);
+});
+pane.addEventListener('click', (e) => {
+  if (e.target.id === 'more') { document.getElementById('job-details').classList.remove('clip'); e.target.remove(); }
+});
+
+// ---------------------------------------------------------------- answers to the extension's requests
+// The real extension asks the job site for each posting. Here the page answers with the made-up jobs above,
+// in the same format, after a realistic network delay. Nothing leaves this page.
+function posting(j) {
+  return `<h2 class="top-card-layout__title">${esc(j.t)}</h2>
+    <a class="topcard__org-name-link" href="#">${esc(j.c)}</a>
+    <span class="topcard__flavor--bullet">${esc(j.l.split(' (')[0])}</span>
+    <span class="posted-time-ago__text">${esc(j.when)}</span>
+    <span class="num-applicants__caption">${j.n < 25 ? 'Be among the first 25 applicants' : `Over ${Math.floor(j.n / 10) * 10} applicants`}</span>
+    ${j.salary ? `<div class="compensation__salary">${esc(j.salary)}</div>` : ''}
+    <div class="show-more-less-html__markup">${j.d}</div>
+    <ul>
+      <li class="description__job-criteria-item"><h3 class="description__job-criteria-subheader">Seniority level</h3><span class="description__job-criteria-text">${esc(j.seniority)}</span></li>
+      <li class="description__job-criteria-item"><h3 class="description__job-criteria-subheader">Employment type</h3><span class="description__job-criteria-text">Full-time</span></li>
+    </ul>`;
+}
+const realFetch = window.fetch.bind(window);
+window.fetch = async (url, opts) => {
+  const m = String(url).match(/jobPosting\/(\d+)|jobPostings\/(\d+)/);
+  if (!m) return realFetch(url, opts);
+  const j = byId[m[1] || m[2]];
+  await new Promise((r) => setTimeout(r, 120 + Math.random() * 260));
+  if (!j) return new Response('', { status: 404 });
+  return new Response(posting(j), { status: 200, headers: { 'content-type': 'text/html' } });
+};
+// The extension remembers jobs in the browser; in the demo it starts fresh each time.
+document.cookie = 'JSESSIONID="demo"; path=/; SameSite=Lax';
+
+// Links that would open the real job site: say so instead.
+const toast = document.getElementById('toast');
+let toastT = null;
+function say(t) { toast.textContent = t; toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 2200); }
+window.open = () => { say('In the real extension this opens the job on LinkedIn'); return null; };
+document.addEventListener('click', (e) => {
+  for (const n of e.composedPath()) {
+    if (!(n instanceof Element)) continue;
+    if (n.hasAttribute('data-out') || (n.tagName === 'A' && /\/jobs\/view\/|^https?:/.test(n.getAttribute('href') || '') && !n.closest('.job'))) {
+      e.preventDefault();
+      say(n.hasAttribute('data-out') ? 'Demo: nothing to apply to here' : 'In the real extension this opens the job on LinkedIn');
+      return;
+    }
+  }
+}, true);
+
+
+// ---------------------------------------------------------------- tour API (used by the landing page)
+const hl = document.getElementById('hl');
+let hlTarget = null;
+const host = () => document.getElementById('ijr-host')?.shadowRoot || null;
+function find(t) {
+  if (!t) return null;
+  if (t.card) return host()?.querySelector(t.card) || null;
+  return document.querySelector(t.css);
+}
+function placeHl() {
+  const el = find(hlTarget);
+  if (!el) { hl.hidden = true; return; }
+  const r = el.getBoundingClientRect();
+  if (!r.width) { hl.hidden = true; return; }
+  const pad = hlTarget.pad ?? 4;
+  Object.assign(hl.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+  hl.classList.toggle('below', r.top < 120);
+  hl.hidden = false;
+}
+(function loop() { if (hlTarget) placeHl(); requestAnimationFrame(loop); })();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+window.demo = {
+  jobs: JOBS.map((j) => j.id),
+  current: () => current,
+  readerOn() { const p = host()?.querySelector('.panel'); return p ? !p.hidden : false; },
+  key(code) { document.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.replace('Key', '').toLowerCase(), bubbles: true })); },
+  setReader(on) { if (this.readerOn() !== on) this.key('KeyF'); },
+  select(id) { list.querySelector(`[data-occludable-job-id="${id}"] .jt`)?.click(); },
+  async paneReady() { for (let i = 0; i < 80 && pane.querySelector('.sk'); i++) await wait(100); },
+  scrollPane(css, offset = 24) {
+    const el = pane.querySelector(css);
+    if (el) pane.scrollTo({ top: el.offsetTop - offset, behavior: 'smooth' });
+  },
+  scrollCard(top) { const d = host()?.querySelector('.detail'); if (d) d.scrollTo({ top, behavior: 'smooth' }); },
+  card(act) { host()?.querySelector(`[data-act="${act}"]`)?.click(); },
+  more() { pane.querySelector('#more')?.click(); },
+  closeMenu() { const m = host()?.querySelector('.menu'); if (m) m.hidden = true; },
+  highlight(target, label, good) {
+    hlTarget = target || null;
+    hl.querySelector('b').textContent = label || '';
+    hl.querySelector('b').hidden = !label;
+    hl.classList.toggle('good', !!good);
+    if (!target) hl.hidden = true; else placeHl();
+  },
+  reset() { this.highlight(null); this.closeMenu(); },
+};
+
+// Start on the first job, the way the job site opens a search.
+show(JOBS[0].id);
+}
+</script>
+<script src="reader.js"></script>
+</body>
+</html>
