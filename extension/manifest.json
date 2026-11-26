@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Instant Job Reader",
+  "short_name": "Job Reader",
+  "version": "1.0.0",
+  "description": "Read LinkedIn job posts instantly: every job in your list preloaded, a clean card with a short summary, keyword flags and J/K navigation. Not affiliated with LinkedIn.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Instant Job Reader: show or hide",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.linkedin.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+J",
+        "mac": "Alt+J"
+      },
+      "description": "Show or hide Instant Job Reader"
+    }
+  }
+}
